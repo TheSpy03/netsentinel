@@ -1,0 +1,38 @@
+# ---- 运行数据：含监控目标、告警配置、飞书 app_secret / SMTP 密码、日志，绝不入库 ----
+data/
+runtime.json
+guard.json
+guard.log
+audit.log
+history.json
+stats.json
+config.json
+config.json.bak*
+*.log
+*.log.[0-9]*
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+build/
+dist/
+*.egg-info/
+
+# ---- 打包产物 ----
+*.zip
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- 本地调试残留 ----
+*.tmp
+_url.tmp

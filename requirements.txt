@@ -1,0 +1,11 @@
+# 必需：Web 框架。除它之外只用到标准库。
+# 版本上限是为了兼容 Python 3.8（Windows 7 上能装的最高版本）：
+#   Flask 2.3 / 3.0 要求 Python >= 3.8，Flask 3.1 起要求 >= 3.9。
+flask>=2.0,<3.1
+
+# Windows 托盘：只有 Windows 会安装（其它系统由环境标记跳过）。
+# pywin32 311 仍提供 cp38 的 wheel；312 起要求 Python >= 3.9，所以锁上限。
+pywin32>=228,<312; sys_platform == "win32"
+
+# 可选：只有飞书通道使用 socks5 代理时才需要（http/https 代理无需任何额外依赖）
+# PySocks>=1.7

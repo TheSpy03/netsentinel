@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>网络状态</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#151b23; --line:#252d38; --text:#e6edf3; --muted:#8b949e; --faint:#5b6673;
+    --ok:#3fb950; --warn:#d29922; --down:#f85149; --maint:#6e7681; --accent:#4cc4f5;
+  }
+  html[data-theme="light"]{
+    --bg:#f4f6f8; --panel:#fff; --line:#e2e8ee; --text:#1a2029; --muted:#5d6b7a; --faint:#93a1b0;
+    --ok:#1a7f37; --warn:#9a6700; --down:#cf222e; --maint:#6e7781; --accent:#0b86c9;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+    font:15px/1.6 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;padding:28px 20px 60px}
+  .wrap{max-width:1080px;margin:0 auto}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+  h1{font-size:20px;margin:0;font-weight:650;letter-spacing:.3px}
+  .dot{width:12px;height:12px;border-radius:50%;background:var(--muted);flex:none}
+  .dot.ok{background:var(--ok);box-shadow:0 0 0 5px rgba(63,185,80,.15)}
+  .dot.warn{background:var(--warn);box-shadow:0 0 0 5px rgba(210,153,34,.15)}
+  .dot.down{background:var(--down);box-shadow:0 0 0 5px rgba(248,81,73,.18);animation:pulse 1.8s infinite}
+  @keyframes pulse{50%{opacity:.45}}
+  .head{flex:1 1 320px;min-width:0}
+  .head p{margin:2px 0 0;color:var(--muted);font-size:13px}
+  .chips{display:flex;gap:8px;flex-wrap:wrap}
+  .chip{display:flex;align-items:center;gap:6px;background:var(--panel);border:1px solid var(--line);
+    border-radius:999px;padding:5px 12px;font-size:12.5px;color:var(--muted)}
+  .chip b{color:var(--text);font-weight:600}
+  .chip i{width:7px;height:7px;border-radius:50%;background:var(--maint);display:block}
+  .chip i.ok{background:var(--ok)} .chip i.warn{background:var(--warn)} .chip i.down{background:var(--down)}
+  .maint-banner{background:rgba(210,153,34,.12);border:1px solid rgba(210,153,34,.35);color:var(--warn);
+    border-radius:12px;padding:10px 14px;font-size:13.5px;margin-bottom:18px}
+  h2{font-size:13px;color:var(--muted);font-weight:600;letter-spacing:.5px;margin:26px 0 10px}
+  .rows{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .row{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--line)}
+  .row:first-child{border-top:0}
+  .row .nm{flex:1 1 auto;min-width:0}
+  .row .nm b{font-weight:600;font-size:14.5px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .row .nm span{color:var(--faint);font-size:12px;font-family:ui-monospace,Consolas,monospace}
+  .st{font-size:12px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);
+    color:var(--muted);white-space:nowrap;display:flex;align-items:center;gap:6px}
+  .st i{width:7px;height:7px;border-radius:50%;background:currentColor;display:block}
+  .st.up{color:var(--ok)} .st.degraded{color:var(--warn)} .st.down{color:var(--down)}
+  .st.maintenance{color:var(--maint)} .st.paused,.st.pending{color:var(--faint)}
+  .lat{width:76px;text-align:right;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+  .up24{width:92px;text-align:right;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+  footer{margin-top:26px;color:var(--faint);font-size:12px;display:flex;gap:14px;flex-wrap:wrap}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  body.big{padding:40px 34px}
+  body.big h1{font-size:30px}
+  body.big .row{padding:20px 24px}
+  body.big .row .nm b{font-size:22px}
+  body.big .row .nm span{font-size:15px}
+  body.big .st{font-size:15px;padding:6px 14px}
+  body.big .lat,body.big .up24{font-size:16px;width:120px}
+  body.big .chip{font-size:15px;padding:8px 16px}
+  @media(max-width:620px){ .up24{display:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span class="dot" id="dot"></span>
+    <div class="head">
+      <h1 id="title">正在读取状态…</h1>
+      <p id="sub"></p>
+    </div>
+    <div class="chips" id="chips"></div>
+  </header>
+  <div id="maintBox"></div>
+  <div id="list"></div>
+  <footer>
+    <span>每 10 秒自动刷新</span>
+    <span id="foot"></span>
+    <span>由 NetSentinel 提供</span>
+  </footer>
+</div>
+<script>
+(function(){
+  "use strict";
+  var big = /[?&]big=1/.test(location.search);
+  if (big) document.body.classList.add("big");
+  var STATUS = {up:"正常", degraded:"变慢", down:"异常", paused:"已暂停", pending:"检测中", maintenance:"维护中"};
+  function esc(v){
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+    });
+  }
+  function keyParam(){
+    var m = location.search.match(/[?&]key=([^&]+)/);
+    return m ? "?key=" + encodeURIComponent(m[1]) : "";
+  }
+  function tick(){
+    fetch("/api/public-status" + keyParam())
+      .then(function(r){ return r.json().then(function(j){ return {ok:r.ok, body:j}; }); })
+      .then(function(res){
+        if (!res.ok){
+          document.getElementById("title").textContent = res.body.error || "无法读取状态";
+          return;
+        }
+        render(res.body);
+      })
+      .catch(function(){
+        document.getElementById("title").textContent = "与监测服务失联";
+        document.getElementById("dot").className = "dot down";
+      });
+  }
+  function render(d){
+    var s = d.summary || {}, lvl = d.level || "ok";
+    var dot = document.getElementById("dot");
+    dot.className = "dot " + (lvl === "degraded" ? "warn" : lvl);
+    var bad = s.down || 0, deg = s.degraded || 0, mt = s.maintenance || 0;
+    var title, sub;
+    if (bad){ title = bad + " 项服务异常"; sub = "我们已收到告警并正在处理"; }
+    else if (deg){ title = deg + " 项服务变慢"; sub = "服务可用，但响应比平时慢"; }
+    else if (mt){ title = "部分服务正在维护"; sub = "维护期间不计入可用率"; }
+    else if (!s.total){ title = "暂无监控对象"; sub = ""; }
+    else { title = "所有服务运行正常"; sub = "最近一次检测均在正常范围"; }
+    document.getElementById("title").textContent = title;
+    document.getElementById("sub").textContent = sub;
+
+    document.getElementById("chips").innerHTML =
+      '<span class="chip"><i class="ok"></i>正常 <b>' + (s.up || 0) + '</b></span>' +
+      '<span class="chip"><i class="warn"></i>变慢 <b>' + deg + '</b></span>' +
+      '<span class="chip"><i class="down"></i>异常 <b>' + bad + '</b></span>' +
+      (mt ? '<span class="chip"><i></i>维护 <b>' + mt + '</b></span>' : "") +
+      (d.availability_1h != null ? '<span class="chip">1h 可用率 <b>' + d.availability_1h + '%</b></span>' : "");
+
+    var m = d.maintenance || {};
+    var mb = document.getElementById("maintBox");
+    if (m.active){
+      var until = m.until ? new Date(m.until * 1000).toLocaleString("zh-CN", {hour12:false}) : "";
+      mb.innerHTML = '<div class="maint-banner">计划维护中' + (until ? "，预计 " + esc(until) + " 结束" : "") +
+        (m.note ? "：" + esc(m.note) : "") + "</div>";
+    } else { mb.innerHTML = ""; }
+
+    var list = d.targets || [];
+    if (!list.length){
+      document.getElementById("list").innerHTML = '<div class="empty">还没有监控目标</div>';
+    } else {
+      var groupOrder = [], byGroup = {};
+      list.forEach(function(t){
+        var g = t.group || "";
+        if (!byGroup[g]){ byGroup[g] = []; groupOrder.push(g); }
+        byGroup[g].push(t);
+      });
+      groupOrder.sort(function(a, b){ return a === "" ? 1 : (b === "" ? -1 : a.localeCompare(b)); });
+      document.getElementById("list").innerHTML = groupOrder.map(function(g){
+        var rows = byGroup[g].map(function(t){
+          var st = t.status || "pending";
+          return '<div class="row">' +
+            '<div class="nm"><b>' + esc(t.name) + '</b>' +
+              (t.address ? '<span>' + esc(t.address) + '</span>' : "") + '</div>' +
+            '<span class="st ' + esc(st) + '"><i></i>' + esc(STATUS[st] || st) + '</span>' +
+            '<span class="lat">' + (t.latency_ms != null ? Math.round(t.latency_ms) + " ms" : "—") + '</span>' +
+            '<span class="up24">24h ' + (t.uptime_24h != null ? t.uptime_24h + "%" : "—") + '</span>' +
+          '</div>';
+        }).join("");
+        return (g ? '<h2>' + esc(g) + '</h2>' : "") + '<div class="rows">' + rows + '</div>';
+      }).join("");
+    }
+    document.getElementById("foot").textContent =
+      "更新于 " + new Date(d.updated_at * 1000).toLocaleTimeString("zh-CN", {hour12:false});
+  }
+  tick();
+  setInterval(tick, 10000);
+})();
+</script>
+</body>
+</html>
